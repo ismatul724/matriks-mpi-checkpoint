@@ -1,0 +1,24 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Large input arrays
+data/
+
+# Checkpoints
+checkpoints/
+checkpoints_*/
+
+# Large result arrays
+results/*.npy
+
+# Word document
+*.docx
+
+# Temporary files
+*.tmp
+*.bak

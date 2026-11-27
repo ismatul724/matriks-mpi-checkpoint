@@ -1,0 +1,4 @@
+processes,rows_total,rows_per_process,k,blas_threads,trial,compute_max_s,pipeline_max_s,max_abs_diff_last_trial,last_trial_valid
+2,1024,512,2048,1,1,0.24134530001902021,0.26453549999860115,0.0,True
+2,1024,512,2048,1,2,0.19098710000980645,0.20415229999343865,0.0,True
+2,1024,512,2048,1,3,0.18546700000297278,0.19744010001886636,0.0,True

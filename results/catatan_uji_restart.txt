@@ -1,0 +1,75 @@
+CATATAN PENGUJIAN CHECKPOINT–RESTART
+Ukuran matriks: 4096 × 4096
+Jumlah proses MPI: 2
+Lingkungan: satu laptop Windows, Python mpi4py dan Microsoft MPI
+
+============================================================
+1. PERINTAH SIMULASI DAN OUTPUT PENGHENTIAN
+============================================================
+
+Perintah:
+"C:\Program Files\Microsoft MPI\Bin\mpiexec.exe" -n 2 python -u uji_restart_4096.py --simulate-failure
+
+Output:
+=== MPI CHECKPOINT 4096x4096, 2 PROSES ===
+[Rank 1] Menunggu rank 0 menyimpan checkpoint...
+Rank 0, baris [0:2048): DIHITUNG DAN DISIMPAN (2.705942 s)
+[Rank 0] Checkpoint siap; mengirim sinyal ke rank 1.
+[Rank 1] SIMULASI: menghentikan job sebelum menghitung blok.
+
+job aborted:
+[ranks] message
+
+[0] terminated
+
+[1] application aborted
+aborting MPI_COMM_WORLD (comm=0x44000000), error 99, comm rank 1
+
+---- error analysis -----
+
+[1] on LAPTOP-CQ8B8RLS
+python aborted the job. abort code 99
+
+---- error analysis -----
+
+============================================================
+2. PERINTAH RESTART DAN OUTPUT VALIDASI
+============================================================
+
+Perintah:
+"C:\Program Files\Microsoft MPI\Bin\mpiexec.exe" -n 2 python -u uji_restart_4096.py
+
+Output:
+=== MPI CHECKPOINT 4096x4096, 2 PROSES ===
+Rank 0, baris [0:2048): DIMUAT DARI CHECKPOINT
+Rank 1, baris [2048:4096): DIHITUNG DAN DISIMPAN (2.869002 s)
+
+Selisih absolut maksimum: 0.000000000000000e+00
+Sesuai referensi: True
+Hasil gabungan disimpan: results\C_parallel_checkpoint_4096.npy
+
+============================================================
+3. PENJELASAN UNTUK LAPORAN
+============================================================
+
+Pengujian checkpoint–restart dilakukan dengan penghentian job
+MPI secara terkontrol setelah rank 0 menyimpan hasil bloknya
+dan sebelum rank 1 melakukan komputasi. Setelah program
+dijalankan ulang, rank 0 memuat hasil dari checkpoint,
+sedangkan rank 1 menghitung blok yang belum tersedia. Hasil
+gabungan memiliki selisih absolut maksimum 0 terhadap
+referensi sekuensial. Pengujian ini menunjukkan bahwa hasil
+blok yang telah tersimpan dapat digunakan kembali setelah
+penghentian job, tanpa mengulang komputasi blok tersebut.
+
+Batasan pengujian:
+- Penghentian dipicu secara sengaja oleh rank 1 melalui
+  comm.Abort(99), sehingga job MPI dihentikan.
+- Restart dilakukan secara manual dengan menjalankan ulang
+  program, bukan pemulihan otomatis dalam job yang sama.
+- Pengujian dilakukan pada satu laptop, bukan beberapa
+  komputer fisik.
+- Pengujian belum mencakup penghentian saat penulisan
+  checkpoint sedang berlangsung.
+- Waktu 2.705942 s dan 2.869002 s hanya mengukur perkalian
+  blok, bukan waktu total eksekusi atau waktu total pemulihan.

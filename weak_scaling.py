@@ -1,17 +1,25 @@
 import csv
+import time
 from pathlib import Path
 
 import numpy as np
 from mpi4py import MPI
 from threadpoolctl import threadpool_limits
 
+from monitoring import catat_monitoring, tampilkan_status
+
+
 ROWS_PER_RANK = 512
 K = 2048
 REPEATS = 3
 
+
 comm = MPI.COMM_WORLD
 rank = comm.Get_rank()
 size = comm.Get_size()
+
+waktu_mulai = time.time()
+monitoring_csv = Path("results") / f"monitoring_weak_scaling_p{size}.csv"
 
 
 def main():
@@ -48,6 +56,16 @@ def main():
     C_local = np.empty_like(A_local)
     records = []
 
+    catat_monitoring(
+        file_csv=monitoring_csv,
+        jumlah_proses=size,
+        rank=rank,
+        status="MULAI",
+        checkpoint_status="TIDAK_DIGUNAKAN",
+        waktu_mulai=waktu_mulai,
+        catatan=f"Ukuran total A=({total_rows}, {K})"
+    )
+
     with threadpool_limits(limits=1, user_api="blas"):
         for trial in range(1, REPEATS + 1):
             comm.Barrier()
@@ -59,6 +77,16 @@ def main():
             t_compute = MPI.Wtime()
             np.matmul(A_local, B, out=C_local)
             compute_local = MPI.Wtime() - t_compute
+
+            catat_monitoring(
+                file_csv=monitoring_csv,
+                jumlah_proses=size,
+                rank=rank,
+                status=f"SETELAH_KOMPUTASI_ULANGAN_{trial}",
+                checkpoint_status="TIDAK_DIGUNAKAN",
+                waktu_mulai=waktu_mulai,
+                catatan=f"komputasi={compute_local:.6f} detik"
+            )
 
             comm.Gather(C_local, C, root=0)
             pipeline_local = MPI.Wtime() - t_pipeline
@@ -151,6 +179,23 @@ def main():
                 flush=True,
             )
             print(f"CSV disimpan: {path}", flush=True)
+
+    catat_monitoring(
+        file_csv=monitoring_csv,
+        jumlah_proses=size,
+        rank=rank,
+        status="SELESAI",
+        checkpoint_status="TIDAK_DIGUNAKAN",
+        waktu_mulai=waktu_mulai,
+        catatan="Weak scaling selesai"
+    )
+
+    tampilkan_status(
+        rank=rank,
+        jumlah_proses=size,
+        checkpoint_status="TIDAK_DIGUNAKAN",
+        waktu_mulai=waktu_mulai
+    )
 
 
 try:

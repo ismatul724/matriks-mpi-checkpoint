@@ -9,17 +9,29 @@ import numpy as np
 from mpi4py import MPI
 from threadpoolctl import threadpool_limits
 
+from shared_storage import (
+    SHARED_STORAGE_DIR,
+    path_shared,
+    siapkan_shared_storage,
+)
+
+
 N = 4096
 SCHEMA = 1
 TOLERANCE = 1e-6
+
 
 BASE = Path(__file__).resolve().parent
 A_PATH = BASE / "data" / "matriks_A_4096.npy"
 B_PATH = BASE / "data" / "matriks_B_4096.npy"
 REF_PATH = BASE / "results" / "C_sequential_4096.npy"
 
-CKPT_DIR = BASE / "checkpoints_4096_final"
-C_OUT = BASE / "results" / "C_parallel_checkpoint_4096_final.npy"
+
+siapkan_shared_storage()
+
+CKPT_DIR = SHARED_STORAGE_DIR / "checkpoints_4096_final"
+C_OUT = SHARED_STORAGE_DIR / "results" / "C_parallel_checkpoint_4096_final.npy"
+
 
 comm = MPI.COMM_WORLD
 rank = comm.Get_rank()
@@ -157,6 +169,7 @@ def main():
         ).hexdigest()
 
         print(f"Identitas pekerjaan: {identity[:16]}...", flush=True)
+        print(f"Shared storage: {SHARED_STORAGE_DIR.resolve()}", flush=True)
 
     identity = comm.bcast(identity, root=0)
 
@@ -171,7 +184,7 @@ def main():
             block = load_checkpoint(
                 checkpoint, identity, start, end
             )
-            status = "DIMUAT DARI CHECKPOINT"
+            status = "DIMUAT DARI SHARED STORAGE CHECKPOINT"
         except (
             OSError, ValueError, KeyError, EOFError
         ) as exc:
@@ -181,7 +194,6 @@ def main():
                 flush=True,
             )
         except Exception as exc:
-            # Misalnya arsip ZIP terpotong atau rusak.
             import zipfile
 
             if not isinstance(exc, zipfile.BadZipFile):
@@ -208,7 +220,7 @@ def main():
         save_checkpoint(checkpoint, block, identity, start, end)
 
         status = (
-            f"DIHITUNG DAN DISIMPAN "
+            f"DIHITUNG DAN DISIMPAN KE SHARED STORAGE "
             f"(komputasi {elapsed:.6f} s)"
         )
 
@@ -254,7 +266,7 @@ def main():
                 C_OUT,
                 lambda f: np.save(f, C, allow_pickle=False),
             )
-            print(f"Hasil disimpan: {C_OUT}", flush=True)
+            print(f"Hasil disimpan ke shared storage: {C_OUT}", flush=True)
         else:
             print(
                 "Hasil tidak disimpan karena validasi gagal. "

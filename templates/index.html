@@ -3,300 +3,829 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MPI Matrix Checkpoint - Monitoring Dashboard</title>
+    <title>Komputasi Paralel MPI - Perkalian Matriks 4096×4096</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: #333;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        /* ───── SIDEBAR ───── */
+        .sidebar {
+            position: fixed;
+            left: 0; top: 0;
+            width: 240px;
+            height: 100vh;
+            background: #1e293b;
+            padding: 24px 16px;
+            border-right: 1px solid #334155;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .sidebar-logo {
+            font-size: 18px;
+            font-weight: 700;
+            color: #7c3aed;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #334155;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #94a3b8;
+            transition: all 0.2s;
+        }
+
+        .nav-item:hover { background: #334155; color: #e2e8f0; }
+        .nav-item.active { background: #7c3aed; color: white; }
+        .nav-icon { font-size: 18px; }
+
+        /* ───── MAIN ───── */
+        .main {
+            margin-left: 240px;
+            padding: 32px;
+        }
+
+        .page { display: none; }
+        .page.active { display: block; }
+
+        .page-title {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: #f1f5f9;
+        }
+
+        .page-subtitle {
+            font-size: 14px;
+            color: #64748b;
+            margin-bottom: 32px;
+        }
+
+        /* ───── CARDS ───── */
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #f1f5f9;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 10px;
             padding: 20px;
         }
-        
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-        
-        header {
-            background: white;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            margin-bottom: 30px;
-        }
-        
-        h1 {
-            color: #667eea;
-            margin-bottom: 10px;
-        }
-        
-        .subtitle {
-            color: #666;
-            font-size: 14px;
-        }
-        
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-        
-        .card {
-            background: white;
-            padding: 25px;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-        }
-        
-        .card h2 {
-            color: #667eea;
-            margin-bottom: 15px;
-            font-size: 18px;
-            border-bottom: 2px solid #667eea;
-            padding-bottom: 10px;
-        }
-        
-        table {
+
+        .stat-label { font-size: 12px; color: #64748b; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .stat-value { font-size: 28px; font-weight: 700; color: #7c3aed; }
+        .stat-unit { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+
+        /* ───── FORM CONTROLS ───── */
+        .form-group { margin-bottom: 16px; }
+        .form-label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 8px; }
+
+        .form-select, .form-input {
             width: 100%;
-            border-collapse: collapse;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 10px 14px;
+            color: #e2e8f0;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
         }
-        
-        th, td {
-            padding: 10px;
-            text-align: left;
-            border-bottom: 1px solid #eee;
-        }
-        
-        th {
-            background: #f8f9fa;
+
+        .form-select:focus, .form-input:focus { border-color: #7c3aed; }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            font-size: 14px;
             font-weight: 600;
-            color: #667eea;
+            cursor: pointer;
+            transition: all 0.2s;
         }
-        
-        tr:hover {
-            background: #f8f9fa;
+
+        .btn-primary { background: #7c3aed; color: white; }
+        .btn-primary:hover { background: #6d28d9; }
+        .btn-primary:disabled { background: #4c1d95; color: #7c3aed; cursor: not-allowed; }
+
+        .btn-success { background: #059669; color: white; }
+        .btn-success:hover { background: #047857; }
+        .btn-success:disabled { background: #064e3b; color: #059669; cursor: not-allowed; }
+
+        .btn-danger { background: #dc2626; color: white; }
+        .btn-danger:hover { background: #b91c1c; }
+
+        .btn-ghost {
+            background: transparent;
+            border: 1px solid #334155;
+            color: #94a3b8;
         }
-        
-        .status-badge {
-            display: inline-block;
+        .btn-ghost:hover { background: #334155; color: #e2e8f0; }
+
+        .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+        /* ───── PROGRESS BAR ───── */
+        .progress-wrap {
+            background: #0f172a;
+            border-radius: 999px;
+            height: 12px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-bar {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #7c3aed, #06b6d4);
+            transition: width 0.5s ease;
+            width: 0%;
+        }
+
+        .progress-bar.done { background: linear-gradient(90deg, #059669, #10b981); }
+        .progress-bar.error { background: #dc2626; }
+        .progress-bar.animated { animation: pulse-bar 1.5s ease-in-out infinite; }
+
+        @keyframes pulse-bar {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* ───── STATUS BADGE ───── */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
             padding: 4px 12px;
-            border-radius: 20px;
+            border-radius: 999px;
             font-size: 12px;
             font-weight: 600;
         }
-        
-        .status-available {
-            background: #d4edda;
-            color: #155724;
+
+        .badge-idle { background: #1e293b; color: #64748b; border: 1px solid #334155; }
+        .badge-running { background: #1d4ed8; color: #bfdbfe; }
+        .badge-done { background: #065f46; color: #6ee7b7; }
+        .badge-error { background: #7f1d1d; color: #fca5a5; }
+        .badge-resume { background: #92400e; color: #fde68a; }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
         }
-        
-        .status-empty {
-            background: #fff3cd;
-            color: #856404;
+
+        .dot.pulse { animation: dot-pulse 1s ease-in-out infinite; }
+
+        @keyframes dot-pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
         }
-        
-        .status-no {
-            background: #f8d7da;
-            color: #721c24;
+
+        /* ───── LOG TERMINAL ───── */
+        .log-terminal {
+            background: #020617;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 16px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            height: 200px;
+            overflow-y: auto;
+            color: #4ade80;
         }
-        
-        .metric {
+
+        .log-line { margin-bottom: 2px; }
+        .log-line.info { color: #38bdf8; }
+        .log-line.success { color: #4ade80; }
+        .log-line.warning { color: #fbbf24; }
+        .log-line.error { color: #f87171; }
+
+        /* ───── TABLE ───── */
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            padding: 12px 16px;
+            text-align: left;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            border-bottom: 1px solid #334155;
+        }
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #1e293b;
+            font-size: 14px;
+            color: #cbd5e1;
+        }
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: #1e293b; }
+
+        .td-primary { color: #f1f5f9; font-weight: 600; }
+        .td-accent { color: #7c3aed; font-weight: 700; }
+
+        /* ───── CHECKPOINT BLOCKS ───── */
+        .block-grid {
             display: flex;
-            justify-content: space-between;
-            padding: 8px 0;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
         }
-        
-        .metric-label {
-            color: #666;
+
+        .block-item {
+            background: #065f46;
+            border: 1px solid #059669;
+            color: #6ee7b7;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: monospace;
         }
-        
-        .metric-value {
-            font-weight: 600;
-            color: #667eea;
+
+        .block-item.missing {
+            background: #1e293b;
+            border-color: #334155;
+            color: #64748b;
         }
-        
-        .graphs {
+
+        /* ───── GRAPHS ───── */
+        .graph-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
             gap: 20px;
         }
-        
+
         .graph-card {
-            background: white;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
             padding: 20px;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
         }
-        
-        .graph-card h3 {
-            color: #667eea;
-            margin-bottom: 15px;
+
+        .graph-card-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #94a3b8;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
         }
-        
+
         .graph-card img {
             width: 100%;
             border-radius: 8px;
-            border: 1px solid #eee;
+            border: 1px solid #334155;
         }
-        
-        .refresh-btn {
-            background: #667eea;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 5px;
-            cursor: pointer;
+
+        .graph-empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: #475569;
+        }
+
+        /* ───── NOTIFICATION TOAST ───── */
+        #toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 9999;
+        }
+
+        .toast {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 14px 20px;
             font-size: 14px;
-            margin-top: 10px;
+            min-width: 280px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: slide-in 0.3s ease;
         }
-        
-        .refresh-btn:hover {
-            background: #5568d3;
+
+        .toast.success { border-left: 4px solid #059669; }
+        .toast.error { border-left: 4px solid #dc2626; }
+        .toast.info { border-left: 4px solid #0ea5e9; }
+        .toast.warning { border-left: 4px solid #d97706; }
+
+        @keyframes slide-in {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
         }
-        
-        .highlight {
-            background: #fff3cd;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-weight: 600;
+
+        /* ───── MISC ───── */
+        .divider { height: 1px; background: #334155; margin: 20px 0; }
+        .text-muted { color: #64748b; font-size: 13px; }
+        .text-accent { color: #7c3aed; font-weight: 600; }
+        .highlight-box {
+            background: #1a0533;
+            border: 1px solid #7c3aed;
+            border-radius: 8px;
+            padding: 14px 18px;
+            font-size: 14px;
+            color: #c4b5fd;
+            margin-top: 12px;
+        }
+
+        .restore-banner {
+            background: #1c1917;
+            border: 1px solid #d97706;
+            border-radius: 10px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .restore-banner-text { font-size: 14px; color: #fde68a; }
+        .restore-banner-sub { font-size: 12px; color: #92400e; margin-top: 4px; }
+
+        /* ───── RANK MONITOR ───── */
+        .rank-diagram-wrap {
+            display: flex;
+            align-items: flex-start;
+            gap: 0;
+            padding: 20px 0;
+            min-width: 600px;
+        }
+
+        .rank-node {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 110px;
+        }
+
+        .rank-box {
+            width: 90px;
+            height: 90px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            gap: 4px;
+            border: 2px solid;
+            transition: transform 0.2s;
+            cursor: default;
+        }
+
+        .rank-box:hover { transform: scale(1.05); }
+
+        .rank-box.master {
+            background: #1a0533;
+            border-color: #7c3aed;
+            color: #c4b5fd;
+        }
+
+        .rank-box.worker {
+            background: #042f2e;
+            border-color: #0d9488;
+            color: #5eead4;
+        }
+
+        .rank-box-icon { font-size: 22px; }
+        .rank-box-label { font-size: 11px; }
+
+        .rank-label {
+            margin-top: 8px;
+            font-size: 12px;
+            color: #64748b;
+            text-align: center;
+        }
+
+        .rank-connector {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 0 4px;
+            margin-top: 20px;
+        }
+
+        .connector-line {
+            height: 2px;
+            width: 30px;
+            background: linear-gradient(90deg, #7c3aed, #0d9488);
+        }
+
+        .connector-arrow {
+            font-size: 10px;
+            color: #475569;
+            margin-top: 2px;
+        }
+
+        /* rank node detail */
+        .rank-number  { font-size: 15px; font-weight: 800; }
+        .rank-role    { font-size: 10px; opacity: 0.75; text-align: center; }
+        .rank-rows    { font-size: 10px; font-family: monospace; opacity: 0.65; }
+        .rank-arrow   { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 4px; margin-top:30px; gap:2px; }
+        .arrow-line   { width:28px; height:2px; background:linear-gradient(90deg,#7c3aed,#0d9488); }
+        .arrow-label  { font-size:9px; color:#475569; text-align:center; white-space:nowrap; }
+
+        .pipeline-step {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            padding: 16px 0;
+            border-bottom: 1px solid #1e293b;
+        }
+        .pipeline-step:last-child { border-bottom: none; }
+
+        .step-num {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 13px;
+            flex-shrink: 0;
+            background: #7c3aed; color: white;
+        }
+
+        .step-content { flex: 1; }
+        .step-title   { font-size: 14px; font-weight: 600; color: #f1f5f9; margin-bottom: 4px; }
+        .step-desc    { font-size: 13px; color: #94a3b8; line-height: 1.6; }
+        .step-who     { display:inline-block; font-size: 11px; font-weight:700; padding:2px 8px; border-radius:4px; margin-top: 6px; }
+        .who-master   { background:#1a0533; color:#c4b5fd; border:1px solid #7c3aed; }
+        .who-worker   { background:#042f2e; color:#5eead4; border:1px solid #0d9488; }
+        .who-both     { background:#1e293b; color:#93c5fd; border:1px solid #334155; }
+
+        /* footer */
+        .dash-footer {
+            margin-top: 40px;
+            padding: 20px;
+            text-align: center;
+            font-size: 12px;
+            color: #334155;
+            border-top: 1px solid #1e293b;
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>🚀 MPI Matrix Multiplication - Monitoring Dashboard</h1>
-            <p class="subtitle">Checkpoint Recovery System | Matriks 4096×4096 | Real-time Performance Monitoring</p>
-        </header>
-        
-        <!-- Status Cards -->
-        <div class="grid">
-            <!-- Checkpoint Status -->
-            <div class="card">
-                <h2>📦 Checkpoint Status</h2>
-                {% if checkpoint.status == 'available' %}
-                    <span class="status-badge status-available">Available</span>
-                    <div style="margin-top: 15px;">
-                        {% for folder in checkpoint.folders %}
-                        <div class="metric">
-                            <span class="metric-label">Identity:</span>
-                            <span class="metric-value">{{ folder.identity }}</span>
-                        </div>
-                        <div class="metric">
-                            <span class="metric-label">Blocks:</span>
-                            <span class="metric-value">{{ folder.blocks }} files</span>
-                        </div>
-                        <ul style="margin-top: 10px; padding-left: 20px; color: #666; font-size: 13px;">
-                            {% for file in folder.files %}
-                            <li>{{ file }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% endfor %}
-                    </div>
-                {% elif checkpoint.status == 'empty' %}
-                    <span class="status-badge status-empty">Empty</span>
-                    <p style="margin-top: 10px; color: #666;">Folder exists but no checkpoint files found.</p>
-                {% else %}
-                    <span class="status-badge status-no">No Checkpoint</span>
-                    <p style="margin-top: 10px; color: #666;">Run program to generate checkpoints.</p>
-                {% endif %}
+
+<!-- SIDEBAR -->
+<nav class="sidebar">
+    <div class="sidebar-logo">⚡ Paralel MPI</div>
+    <div class="nav-item active" onclick="goPage('run')" id="nav-run">
+        <span class="nav-icon">▶</span> Jalankan Job
+    </div>
+    <div class="nav-item" onclick="goPage('rank')" id="nav-rank">
+        <span class="nav-icon">🖥️</span> Rank Monitor
+    </div>
+    <div class="nav-item" onclick="goPage('checkpoint')" id="nav-checkpoint">
+        <span class="nav-icon">💾</span> Checkpoint
+    </div>
+    <div class="nav-item" onclick="goPage('benchmark')" id="nav-benchmark">
+        <span class="nav-icon">📊</span> Benchmark
+    </div>
+    <div class="nav-item" onclick="goPage('graphs')" id="nav-graphs">
+        <span class="nav-icon">📈</span> Grafik
+    </div>
+</nav>
+
+<!-- TOAST -->
+<div id="toast-container"></div>
+
+<!-- MAIN -->
+<div class="main">
+
+    <!-- ═══════════════════════════════════
+         PAGE: JALANKAN JOB
+    ═══════════════════════════════════ -->
+    <div class="page active" id="page-run">
+        <div class="page-title">▶ Jalankan Job MPI</div>
+        <div class="page-subtitle">Implementasi Komputasi Paralel Berbasis Python MPI (mpi4py) dengan Mekanisme Checkpoint Recovery — Perkalian Matriks 4096×4096</div>
+
+        <!-- Restore banner (muncul kalau ada saved state di localStorage) -->
+        <div class="restore-banner" id="restore-banner" style="display:none">
+            <div>
+                <div class="restore-banner-text">🔁 Ditemukan sesi belum selesai!</div>
+                <div class="restore-banner-sub" id="restore-info">Checkpoint tersimpan — kamu bisa lanjutkan dari sini</div>
             </div>
-            
-            <!-- Best Performance -->
+            <button class="btn btn-success" onclick="resumeFromSaved()">Lanjutkan Sekarang</button>
+        </div>
+
+        <div class="grid-2">
+            <!-- Panel Kontrol -->
             <div class="card">
-                <h2>⚡ Best Performance</h2>
-                {% if summary.strong_scaling %}
-                    {% set best = summary.strong_scaling | sort(attribute='speedup', reverse=True) | first %}
-                    <div class="metric">
-                        <span class="metric-label">Best Speedup:</span>
-                        <span class="metric-value">{{ "%.2f"|format(best.speedup|float) }}× @ {{ best.processes }} proses</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Efficiency:</span>
-                        <span class="metric-value">{{ "%.1f"|format(best.efficiency_percent|float) }}%</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Waktu Pipeline:</span>
-                        <span class="metric-value">{{ "%.2f"|format(best.pipeline_median_s|float) }}s</span>
-                    </div>
-                {% else %}
-                    <p style="color: #666;">Data tidak tersedia.</p>
-                {% endif %}
-                
-                {% if summary.throughput %}
-                    {% set best_tp = summary.throughput | sort(attribute='throughput_median_task_per_s', reverse=True) | first %}
-                    <div class="metric" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #eee;">
-                        <span class="metric-label">Best Throughput:</span>
-                        <span class="metric-value">{{ "%.4f"|format(best_tp.throughput_median_task_per_s|float) }} task/s @ {{ best_tp.processes }} proses</span>
-                    </div>
-                {% endif %}
+                <div class="card-title">⚙️ Parameter Komputasi Paralel</div>
+
+                <div class="form-group">
+                    <label class="form-label">Jumlah Proses MPI</label>
+                    <select class="form-select" id="select-processes">
+                        <option value="1">1 Proses — Sequential</option>
+                        <option value="2">2 Proses — 2 core</option>
+                        <option value="4" selected>4 Proses — 4 core</option>
+                        <option value="8">8 Proses — 8 core</option>
+                        <option value="16">16 Proses — 16 core / HT</option>
+                    </select>
+                </div>
+
+                <!-- Info core otomatis -->
+                <div id="core-info-box" style="border-radius:8px; padding:10px 14px; font-size:13px; margin-bottom:12px;"></div>
+
+                <div class="form-group">
+                    <label class="form-label">Ukuran Matriks</label>
+                    <select class="form-select" id="select-size">
+                        <option value="512">512 × 512</option>
+                        <option value="4096" selected>4096 × 4096</option>
+                    </select>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="btn-row">
+                    <button class="btn btn-primary" id="btn-start" onclick="startJob()">
+                        ▶ Mulai Baru
+                    </button>
+                    <button class="btn btn-success" id="btn-resume" onclick="resumeJob()">
+                        🔁 Lanjutkan
+                    </button>
+                    <button class="btn btn-ghost" onclick="refreshStatus()">
+                        ↺ Refresh
+                    </button>
+                </div>
             </div>
-            
-            <!-- System Resources -->
+
+            <!-- Status Panel -->
             <div class="card">
-                <h2>💻 System Resources (Weak Scaling)</h2>
-                {% if summary.monitoring %}
-                    {% set worst = summary.monitoring | sort(attribute='jumlah_proses') | last %}
-                    <div class="metric">
-                        <span class="metric-label">Max Proses Tested:</span>
-                        <span class="metric-value">{{ worst.jumlah_proses }}</span>
+                <div class="card-title">📡 Status Komputasi</div>
+
+                <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+                    <span id="status-badge" class="badge badge-idle">
+                        <span class="dot" id="status-dot"></span>
+                        <span id="status-text">Idle</span>
+                    </span>
+                    <span class="text-muted" id="status-detail">Belum ada job berjalan</span>
+                </div>
+
+                <div style="margin-bottom: 8px; display:flex; justify-content:space-between; font-size:13px; color:#64748b;">
+                    <span>Progress</span>
+                    <span id="progress-pct">0%</span>
+                </div>
+                <div class="progress-wrap">
+                    <div class="progress-bar" id="progress-bar"></div>
+                </div>
+
+                <div class="divider"></div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                    <div>
+                        <div class="stat-label">Proses</div>
+                        <div class="text-accent" id="info-processes">—</div>
                     </div>
-                    <div class="metric">
-                        <span class="metric-label">RAM Peak:</span>
-                        <span class="metric-value">{{ "%.1f"|format(worst.ram_maksimum_persen|float) }}%</span>
+                    <div>
+                        <div class="stat-label">Checkpoint</div>
+                        <div id="info-checkpoint" class="text-muted">Cek...</div>
                     </div>
-                    <div class="metric">
-                        <span class="metric-label">CPU Peak:</span>
-                        <span class="metric-value">{{ "%.1f"|format(worst.cpu_maksimum_persen|float) }}%</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">CPU Average:</span>
-                        <span class="metric-value">{{ "%.1f"|format(worst.cpu_rata_rata_persen|float) }}%</span>
-                    </div>
-                {% else %}
-                    <p style="color: #666;">Data tidak tersedia.</p>
-                {% endif %}
+                </div>
             </div>
         </div>
-        
-        <!-- Strong Scaling Table -->
-        {% if summary.strong_scaling %}
-        <div class="card" style="margin-bottom: 30px;">
-            <h2>📊 Strong Scaling Results</h2>
+
+        <!-- Log Terminal -->
+        <div class="card">
+            <div class="card-title" style="justify-content:space-between;">
+                <span>🖥️ Log Output</span>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn btn-danger" id="btn-stop" style="padding:4px 10px; font-size:12px; display:none;" onclick="stopJob()">⏹ Stop</button>
+                    <button class="btn btn-ghost" style="padding:4px 10px; font-size:12px;" onclick="clearLog()">Bersihkan</button>
+                </div>
+            </div>
+            <div class="log-terminal" id="log-terminal">
+                <div class="log-line info">[INFO] Dashboard siap. Pilih parameter dan klik Mulai atau Lanjutkan.</div>
+            </div>
+        </div>
+
+        <!-- Estimasi Performa -->
+        <div class="card">
+            <div class="card-title">🧮 Estimasi Performa Paralel</div>
+            <div class="grid-3" id="estimation-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Estimasi Speedup</div>
+                    <div class="stat-value" id="est-speedup">—</div>
+                    <div class="stat-unit">× lebih cepat dari 1 proses</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Estimasi Efisiensi</div>
+                    <div class="stat-value" id="est-efficiency">—</div>
+                    <div class="stat-unit">% penggunaan CPU</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Estimasi Throughput</div>
+                    <div class="stat-value" id="est-throughput">—</div>
+                    <div class="stat-unit">task/detik</div>
+                </div>
+            </div>
+            <div class="highlight-box" id="est-hint">
+                Pilih jumlah proses untuk melihat estimasi berdasarkan data benchmark nyata.
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ═══════════════════════════════════
+         PAGE: RANK MONITOR
+    ═══════════════════════════════════ -->
+    <div class="page" id="page-rank">
+        <div class="page-title">🖥️ Rank Monitor</div>
+        <div class="page-subtitle">Visualisasi pembagian kerja proses MPI — Rank 0 sebagai Master koordinator, Rank 1+ sebagai Worker komputasi paralel matriks 4096×4096</div>
+
+        <!-- Pilih jumlah proses untuk simulasi -->
+        <div class="card" style="margin-bottom:20px;">
+            <div class="card-title">⚙️ Simulasi Pembagian Proses MPI</div>
+            <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+                <div>
+                    <label class="form-label">Jumlah Proses</label>
+                    <select class="form-select" id="rank-select-processes" style="width:200px;" onchange="renderRankMonitor()">
+                        <option value="1">1 Proses</option>
+                        <option value="2">2 Proses</option>
+                        <option value="4" selected>4 Proses</option>
+                        <option value="8">8 Proses</option>
+                        <option value="16">16 Proses</option>
+                    </select>
+                </div>
+                <div style="font-size:13px; color:#64748b; margin-top:18px;">
+                    Pilih jumlah proses untuk lihat pembagian baris matriks 4096×4096 per rank
+                </div>
+            </div>
+        </div>
+
+        <!-- Diagram Master-Worker -->
+        <div class="card" style="margin-bottom:20px;">
+            <div class="card-title">🔗 Arsitektur Master-Worker</div>
+            <div id="rank-diagram" style="overflow-x:auto;"></div>
+        </div>
+
+        <!-- Tabel detail rank -->
+        <div class="card" style="margin-bottom:20px;">
+            <div class="card-title">📋 Detail Tugas Per Rank</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Peran</th>
+                        <th>Baris Matriks</th>
+                        <th>Jumlah Baris</th>
+                        <th>Checkpoint File</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="rank-table-body"></tbody>
+            </table>
+        </div>
+
+        <!-- Alur kerja -->
+        <div class="card">
+            <div class="card-title">🔄 Alur Kerja MPI (Pipeline)</div>
+            <div id="pipeline-steps" style="display:flex; flex-direction:column; gap:0;"></div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════
+         PAGE: CHECKPOINT
+    ═══════════════════════════════════ -->
+    <div class="page" id="page-checkpoint">
+        <div class="page-title">💾 Status Checkpoint</div>
+        <div class="page-subtitle">Mekanisme Checkpoint Recovery untuk fault tolerance — komputasi bisa dilanjutkan walau terjadi gangguan sistem</div>
+
+        <div class="grid-2">
+            <div class="card">
+                <div class="card-title">📁 Checkpoint di Disk</div>
+                <div id="checkpoint-disk-content">
+                    <div class="text-muted">Loading...</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">🌐 Checkpoint di Browser (localStorage)</div>
+                <div id="checkpoint-local-content">
+                    <div class="text-muted">Loading...</div>
+                </div>
+                <div class="divider"></div>
+                <button class="btn btn-danger" style="font-size:12px; padding:6px 14px;" onclick="clearLocalStorage()">
+                    🗑️ Hapus Data Browser
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">ℹ️ Cara Kerja Recovery</div>
+            <div style="display:flex; flex-direction:column; gap:12px; font-size:14px; color:#94a3b8; line-height:1.7;">
+                <div>
+                    <span style="color:#7c3aed; font-weight:600;">1. Saat job berjalan</span> —
+                    setiap blok matriks yang selesai disimpan ke file <code style="color:#06b6d4">.npz</code> di folder checkpoint.
+                </div>
+                <div>
+                    <span style="color:#7c3aed; font-weight:600;">2. Kalau laptop mati / browser tutup</span> —
+                    browser menyimpan posisi terakhir di <code style="color:#06b6d4">localStorage</code>.
+                </div>
+                <div>
+                    <span style="color:#7c3aed; font-weight:600;">3. Saat buka ulang</span> —
+                    dashboard deteksi localStorage, tampilkan banner "Lanjutkan", dan job akan resume dari blok checkpoint terakhir yang ada di disk.
+                </div>
+                <div>
+                    <span style="color:#7c3aed; font-weight:600;">4. Checkpoint verification</span> —
+                    sebelum resume, program memvalidasi integritas file <code style="color:#06b6d4">.npz</code> (checksum hash SHA-256).
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ═══════════════════════════════════
+         PAGE: BENCHMARK
+    ═══════════════════════════════════ -->
+    <div class="page" id="page-benchmark">
+        <div class="page-title">📊 Hasil Benchmark</div>
+        <div class="page-subtitle">Analisis performa komputasi paralel — Speedup, Efisiensi, Throughput, dan Latency komunikasi MPI pada matriks 4096×4096</div>
+
+        <div class="grid-3" id="best-stats">
+            <div class="stat-card">
+                <div class="stat-label">Best Speedup</div>
+                <div class="stat-value" id="best-speedup">—</div>
+                <div class="stat-unit" id="best-speedup-info">loading...</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Best Efficiency</div>
+                <div class="stat-value" id="best-efficiency">—</div>
+                <div class="stat-unit">% CPU utilization</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Best Throughput</div>
+                <div class="stat-value" id="best-throughput">—</div>
+                <div class="stat-unit">task/s</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">🔢 Strong Scaling</div>
             <table>
                 <thead>
                     <tr>
                         <th>Proses</th>
-                        <th>Pipeline Median (s)</th>
+                        <th>Waktu Median (s)</th>
                         <th>Speedup</th>
-                        <th>Efficiency</th>
+                        <th>Efisiensi</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for row in summary.strong_scaling %}
-                    <tr>
-                        <td><strong>{{ row.processes }}</strong></td>
-                        <td>{{ "%.3f"|format(row.pipeline_median_s|float) }}</td>
-                        <td>{{ "%.2f"|format(row.speedup|float) }}×</td>
-                        <td>{{ "%.1f"|format(row.efficiency_percent|float) }}%</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
+                <tbody id="table-strong"></tbody>
             </table>
         </div>
-        {% endif %}
-        
-        <!-- Throughput Table -->
-        {% if summary.throughput %}
-        <div class="card" style="margin-bottom: 30px;">
-            <h2>🔄 Throughput Results</h2>
+
+        <div class="card">
+            <div class="card-title">🔄 Throughput</div>
             <table>
                 <thead>
                     <tr>
@@ -305,23 +834,12 @@
                         <th>Pipeline Time (s)</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for row in summary.throughput %}
-                    <tr>
-                        <td><strong>{{ row.processes }}</strong></td>
-                        <td>{{ "%.4f"|format(row.throughput_median_task_per_s|float) }}</td>
-                        <td>{{ "%.3f"|format(row.pipeline_median_s|float) }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
+                <tbody id="table-throughput"></tbody>
             </table>
         </div>
-        {% endif %}
-        
-        <!-- Communication Latency Table -->
-        {% if summary.tahapan %}
-        <div class="card" style="margin-bottom: 30px;">
-            <h2>⏱️ Communication Latency (Tahapan)</h2>
+
+        <div class="card">
+            <div class="card-title">⏱️ Latency Komunikasi (Tahapan)</div>
             <table>
                 <thead>
                     <tr>
@@ -333,46 +851,748 @@
                         <th>Pipeline (s)</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for row in summary.tahapan %}
-                    <tr>
-                        <td><strong>{{ row.n if row.n else row.processes }}</strong></td>
-                        <td>{{ "%.3f"|format(row.scatter_median_max_s|float) }}</td>
-                        <td class="{% if row.bcast_median_max_s|float > 0.2 %}highlight{% endif %}">
-                            {{ "%.3f"|format(row.bcast_median_max_s|float) }}
-                        </td>
-                        <td>{{ "%.3f"|format(row.compute_median_max_s|float) }}</td>
-                        <td>{{ "%.3f"|format(row.gather_median_max_s|float) }}</td>
-                        <td>{{ "%.3f"|format(row.pipeline_median_max_s|float) }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
+                <tbody id="table-latency"></tbody>
             </table>
-            <p style="margin-top: 10px; color: #666; font-size: 13px;">
-                <span class="highlight">Highlighted</span> values indicate high overhead (Bcast > 0.2s)
-            </p>
-        </div>
-        {% endif %}
-        
-        <!-- Graphs -->
-        {% if graphs %}
-        <h2 style="color: white; margin-bottom: 20px; font-size: 24px;">📈 Visualizations</h2>
-        <div class="graphs">
-            {% for graph in graphs %}
-            <div class="graph-card">
-                <h3>{{ graph.name }}</h3>
-                <img src="{{ url_for('static', filename='../results/' + graph.filename) }}" alt="{{ graph.name }}">
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
-        
-        <div style="text-align: center; margin-top: 40px; color: white;">
-            <button class="refresh-btn" onclick="location.reload()">🔄 Refresh Dashboard</button>
-            <p style="margin-top: 20px; font-size: 14px;">
-                MPI Matrix Checkpoint Recovery System | UAS Komputasi Paralel dan Terdistribusi
-            </p>
         </div>
     </div>
+
+
+    <!-- ═══════════════════════════════════
+         PAGE: GRAFIK
+    ═══════════════════════════════════ -->
+    <div class="page" id="page-graphs">
+        <div class="page-title">📈 Visualisasi Grafik</div>
+        <div class="page-subtitle">Grafik performa komputasi paralel MPI — Strong Scaling, Throughput, Latency, dan Weak Scaling</div>
+        <div class="graph-grid" id="graph-grid">
+            <div class="graph-empty">Loading grafik...</div>
+        </div>
+    </div>
+
+</div><!-- /main -->
+
+<div class="dash-footer">
+    Implementasi Komputasi Paralel Berbasis Python MPI (mpi4py) dengan Mekanisme Checkpoint Recovery
+    untuk Menghitung Perkalian Matriks 4096×4096
+</div>
+
+
+<script>
+// ══════════════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════════════
+function goPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    document.getElementById('nav-' + name).classList.add('active');
+
+    if (name === 'rank')       renderRankMonitor();
+    if (name === 'benchmark')  loadBenchmark();
+    if (name === 'graphs')     loadGraphs();
+    if (name === 'checkpoint') loadCheckpointPage();
+}
+
+
+// ══════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════
+function toast(msg, type = 'info') {
+    const icons = { info: 'ℹ️', success: '✅', error: '❌', warning: '⚠️' };
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.innerHTML = `<span>${icons[type]}</span><span>${msg}</span>`;
+    document.getElementById('toast-container').appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+}
+
+
+// ══════════════════════════════════════════════
+//  LOG TERMINAL
+// ══════════════════════════════════════════════
+function log(msg, type = 'info') {
+    const terminal = document.getElementById('log-terminal');
+    const ts = new Date().toLocaleTimeString('id-ID');
+    const line = document.createElement('div');
+    line.className = `log-line ${type}`;
+    line.textContent = `[${ts}] ${msg}`;
+    terminal.appendChild(line);
+    terminal.scrollTop = terminal.scrollHeight;
+}
+
+function clearLog() {
+    document.getElementById('log-terminal').innerHTML =
+        '<div class="log-line info">[INFO] Log dibersihkan.</div>';
+}
+
+
+// ══════════════════════════════════════════════
+//  LOCAL STORAGE
+// ══════════════════════════════════════════════
+const LS_KEY = 'mpi_job_state';
+
+function saveToLocalStorage(data) {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+        ...data,
+        saved_at: new Date().toISOString()
+    }));
+}
+
+function loadFromLocalStorage() {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch { return null; }
+}
+
+function clearLocalStorage() {
+    localStorage.removeItem(LS_KEY);
+    toast('Data browser dihapus', 'info');
+    document.getElementById('restore-banner').style.display = 'none';
+    loadCheckpointPage();
+    log('localStorage dibersihkan', 'warning');
+}
+
+function checkRestoreBanner() {
+    const saved = loadFromLocalStorage();
+    if (!saved) return;
+
+    const banner = document.getElementById('restore-banner');
+    const info = document.getElementById('restore-info');
+
+    if (saved.status === 'running' || saved.status === 'starting' || saved.status === 'resuming') {
+        const dt = new Date(saved.saved_at).toLocaleString('id-ID');
+        info.textContent = `Proses ${saved.num_processes} core · Tersimpan: ${dt}`;
+        banner.style.display = 'flex';
+        log(`Ditemukan sesi belum selesai dari ${dt}`, 'warning');
+        log('Klik "Lanjutkan Sekarang" untuk resume dari checkpoint terakhir', 'info');
+    }
+}
+
+function resumeFromSaved() {
+    const saved = loadFromLocalStorage();
+    if (!saved) return;
+
+    document.getElementById('select-processes').value = saved.num_processes || 4;
+    document.getElementById('restore-banner').style.display = 'none';
+    resumeJob();
+}
+
+
+// ══════════════════════════════════════════════
+//  ESTIMASI PERFORMA (berdasarkan data nyata)
+// ══════════════════════════════════════════════
+let benchmarkCache = null;
+
+async function loadBenchmarkCache() {
+    if (benchmarkCache) return;
+    try {
+        const res = await fetch('/api/benchmark');
+        benchmarkCache = await res.json();
+    } catch (e) {
+        benchmarkCache = {};
+    }
+}
+
+async function updateEstimation() {
+    await loadBenchmarkCache();
+    const nProc = parseInt(document.getElementById('select-processes').value);
+    const data = benchmarkCache;
+
+    // Deteksi jumlah core browser (hardware navigator)
+    const availableCores = navigator.hardwareConcurrency || 4;
+
+    // Update core info box
+    const infoBox = document.getElementById('core-info-box');
+    if (nProc <= availableCores) {
+        infoBox.style.background = '#052e16';
+        infoBox.style.border = '1px solid #059669';
+        infoBox.style.color = '#6ee7b7';
+        infoBox.innerHTML = `✅ <strong>${nProc} proses</strong> cocok untuk komputer ini — terdeteksi <strong>${availableCores} core</strong> tersedia.`;
+    } else {
+        infoBox.style.background = '#1c1917';
+        infoBox.style.border = '1px solid #d97706';
+        infoBox.style.color = '#fde68a';
+        infoBox.innerHTML = `⚠️ Komputer ini terdeteksi <strong>${availableCores} core</strong>. Menjalankan <strong>${nProc} proses</strong> melebihi jumlah core fisik — performa bisa menurun karena CPU context-switching.`;
+    }
+
+    // Update estimasi speedup & efficiency
+    const strong = (data.strong_scaling || []).find(r => parseInt(r.processes) === nProc);
+    const tp = (data.throughput || []).find(r => parseInt(r.processes) === nProc);
+
+    if (strong) {
+        document.getElementById('est-speedup').textContent = parseFloat(strong.speedup).toFixed(2) + '×';
+        document.getElementById('est-efficiency').textContent = parseFloat(strong.efficiency_percent).toFixed(1) + '%';
+    } else {
+        // Estimasi kasar kalau belum ada data
+        const baseSpeedup = Math.min(nProc * 0.75, nProc);
+        const baseEff = (baseSpeedup / nProc * 100).toFixed(1);
+        document.getElementById('est-speedup').textContent = '~' + baseSpeedup.toFixed(1) + '×';
+        document.getElementById('est-efficiency').textContent = '~' + baseEff + '%';
+    }
+
+    if (tp) {
+        document.getElementById('est-throughput').textContent =
+            parseFloat(tp.throughput_median_task_per_s).toFixed(4);
+    } else {
+        document.getElementById('est-throughput').textContent = '— (belum ada data)';
+    }
+
+    // Hint per konfigurasi
+    const hints = {
+        1:  '⚡ Sequential baseline — tidak ada paralelisme. Referensi waktu dasar.',
+        2:  '📈 2 proses — cocok untuk dual-core. Speedup ~1.5–1.8×.',
+        4:  '🏆 4 proses — optimal untuk 4 core fisik. Best balance speedup & efisiensi.',
+        8:  '🔥 8 proses — optimal untuk 8 core. Di 4 core: masih jalan tapi lebih lambat dari 4 proses.',
+        16: '💡 16 proses — butuh 8+ core fisik atau hyperthreading. Di core lebih sedikit: overhead tinggi.'
+    };
+    document.getElementById('est-hint').textContent =
+        hints[nProc] || 'Data estimasi berdasarkan hasil benchmark nyata.';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('select-processes').addEventListener('change', updateEstimation);
+    document.getElementById('select-size').addEventListener('change', updateEstimation);
+    updateEstimation();
+});
+
+
+// ══════════════════════════════════════════════
+//  JOB CONTROL
+// ══════════════════════════════════════════════
+let pollingInterval = null;
+
+async function startJob() {
+    const nProc = parseInt(document.getElementById('select-processes').value);
+
+    log(`Memulai job baru dengan ${nProc} proses...`, 'info');
+    setJobButtonsDisabled(true);
+
+    try {
+        const res = await fetch('/api/job/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ num_processes: nProc })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+            toast(data.error || 'Gagal start job', 'error');
+            log('Gagal: ' + (data.error || 'unknown error'), 'error');
+            setJobButtonsDisabled(false);
+            return;
+        }
+
+        toast('Job dimulai!', 'success');
+        log(data.message, 'success');
+
+        // Simpan ke localStorage
+        saveToLocalStorage({ status: 'starting', num_processes: nProc });
+
+        startPolling();
+
+    } catch (e) {
+        toast('Koneksi ke server gagal', 'error');
+        log('Error: ' + e.message, 'error');
+        setJobButtonsDisabled(false);
+    }
+}
+
+async function resumeJob() {
+    const nProc = parseInt(document.getElementById('select-processes').value);
+
+    log(`Mencoba resume dari checkpoint dengan ${nProc} proses...`, 'warning');
+    setJobButtonsDisabled(true);
+
+    try {
+        const res = await fetch('/api/job/resume', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ num_processes: nProc })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+            toast(data.error || 'Tidak ada checkpoint untuk dilanjutkan', 'warning');
+            log('Resume gagal: ' + (data.error || 'unknown'), 'warning');
+            setJobButtonsDisabled(false);
+            return;
+        }
+
+        toast('Job dilanjutkan dari checkpoint!', 'success');
+        log(data.message, 'success');
+
+        saveToLocalStorage({ status: 'resuming', num_processes: nProc });
+
+        startPolling();
+
+    } catch (e) {
+        toast('Koneksi ke server gagal', 'error');
+        log('Error: ' + e.message, 'error');
+        setJobButtonsDisabled(false);
+    }
+}
+
+async function refreshStatus() {
+    try {
+        const res = await fetch('/api/job/status');
+        const data = await res.json();
+        updateStatusUI(data);
+    } catch (e) {
+        log('Gagal refresh status', 'error');
+    }
+}
+
+async function stopJob() {
+    try {
+        const res = await fetch('/api/job/stop', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+            toast('Job dihentikan', 'warning');
+            log('Job dihentikan oleh user', 'warning');
+            setJobButtonsDisabled(false);
+            document.getElementById('btn-stop').style.display = 'none';
+            if (pollingInterval) { clearInterval(pollingInterval); pollingInterval = null; }
+        } else {
+            toast(data.error || 'Gagal stop job', 'error');
+        }
+    } catch (e) {
+        toast('Gagal menghubungi server', 'error');
+    }
+}
+
+let lastLogCount = 0;
+
+async function fetchLogs() {
+    try {
+        const res = await fetch('/api/job/logs');
+        const data = await res.json();
+        const logs = data.logs || [];
+        if (logs.length > lastLogCount) {
+            const newLogs = logs.slice(lastLogCount);
+            newLogs.forEach(line => {
+                let type = 'info';
+                if (line.includes('DIHITUNG DAN DISIMPAN')) type = 'success';
+                else if (line.includes('DIMUAT DARI')) type = 'success';
+                else if (line.includes('Sesuai referensi: True')) type = 'success';
+                else if (line.includes('ERROR') || line.includes('KESALAHAN')) type = 'error';
+                else if (line.includes('Memvalidasi') || line.includes('Memeriksa')) type = 'warning';
+                log(line, type);
+            });
+            lastLogCount = logs.length;
+        }
+    } catch (e) {}
+}
+
+
+// ══════════════════════════════════════════════
+//  POLLING STATUS
+// ══════════════════════════════════════════════
+function startPolling() {
+    if (pollingInterval) clearInterval(pollingInterval);
+    lastLogCount = 0;
+    document.getElementById('btn-stop').style.display = 'inline-flex';
+
+    pollingInterval = setInterval(async () => {
+        try {
+            const res = await fetch('/api/job/status');
+            const data = await res.json();
+            updateStatusUI(data);
+            await fetchLogs();
+
+            if (data.running) {
+                saveToLocalStorage({
+                    status: data.status,
+                    num_processes: data.num_processes,
+                    progress: data.progress
+                });
+            }
+
+            if (!data.running) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+                setJobButtonsDisabled(false);
+                document.getElementById('btn-stop').style.display = 'none';
+                await fetchLogs(); // ambil log terakhir
+
+                if (data.status === 'completed') {
+                    localStorage.removeItem(LS_KEY);
+                    document.getElementById('restore-banner').style.display = 'none';
+                    toast('Job selesai! 🎉', 'success');
+                    log('=== JOB SELESAI — checkpoint diperbarui ===', 'success');
+                } else if (data.status === 'error') {
+                    toast('Job error — lihat log', 'error');
+                    if (data.error) log('Error: ' + data.error, 'error');
+                    saveToLocalStorage({
+                        status: 'running',
+                        num_processes: data.num_processes
+                    });
+                } else if (data.status === 'stopped') {
+                    toast('Job dihentikan', 'warning');
+                }
+            }
+        } catch (e) {
+            log('⚠️ Server tidak merespons — progress tersimpan di localStorage', 'warning');
+        }
+    }, 2000);
+}
+
+
+// ══════════════════════════════════════════════
+//  UI UPDATE
+// ══════════════════════════════════════════════
+function updateStatusUI(data) {
+    const badge = document.getElementById('status-badge');
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    const detail = document.getElementById('status-detail');
+    const bar = document.getElementById('progress-bar');
+    const pct = document.getElementById('progress-pct');
+
+    badge.className = 'badge';
+    dot.className = 'dot';
+
+    if (data.running) {
+        badge.classList.add('badge-running');
+        dot.classList.add('pulse');
+        text.textContent = 'Running';
+        bar.classList.add('animated');
+        bar.classList.remove('done', 'error');
+    } else if (data.status === 'completed') {
+        badge.classList.add('badge-done');
+        text.textContent = 'Selesai';
+        bar.classList.add('done');
+        bar.classList.remove('animated', 'error');
+    } else if (data.status === 'error') {
+        badge.classList.add('badge-error');
+        text.textContent = 'Error';
+        bar.classList.add('error');
+        bar.classList.remove('animated', 'done');
+    } else {
+        badge.classList.add('badge-idle');
+        text.textContent = 'Idle';
+        bar.classList.remove('animated', 'done', 'error');
+    }
+
+    const progress = data.progress || 0;
+    bar.style.width = progress + '%';
+    pct.textContent = progress + '%';
+
+    detail.textContent = data.status || 'idle';
+    document.getElementById('info-processes').textContent =
+        data.num_processes ? data.num_processes + ' proses' : '—';
+
+    // Checkpoint info
+    const cp = data.checkpoint;
+    if (cp && cp.status === 'available' && cp.folders.length > 0) {
+        const f = cp.folders[0];
+        document.getElementById('info-checkpoint').textContent =
+            f.blocks + ' blok tersimpan ✓';
+        document.getElementById('info-checkpoint').style.color = '#4ade80';
+    } else {
+        document.getElementById('info-checkpoint').textContent = 'Belum ada';
+        document.getElementById('info-checkpoint').style.color = '#64748b';
+    }
+}
+
+function setJobButtonsDisabled(disabled) {
+    document.getElementById('btn-start').disabled = disabled;
+    document.getElementById('btn-resume').disabled = disabled;
+}
+
+
+// ══════════════════════════════════════════════
+//  BENCHMARK PAGE
+// ══════════════════════════════════════════════
+async function loadBenchmark() {
+    await loadBenchmarkCache();
+    const data = benchmarkCache;
+
+    // Best stats
+    const ss = data.strong_scaling || [];
+    const tp = data.throughput || [];
+
+    if (ss.length > 0) {
+        const best = ss.reduce((a, b) =>
+            parseFloat(a.speedup) > parseFloat(b.speedup) ? a : b
+        );
+        document.getElementById('best-speedup').textContent =
+            parseFloat(best.speedup).toFixed(2) + '×';
+        document.getElementById('best-speedup-info').textContent =
+            '@' + best.processes + ' proses';
+        document.getElementById('best-efficiency').textContent =
+            parseFloat(best.efficiency_percent).toFixed(1) + '%';
+    }
+
+    if (tp.length > 0) {
+        const bestTp = tp.reduce((a, b) =>
+            parseFloat(a.throughput_median_task_per_s) > parseFloat(b.throughput_median_task_per_s) ? a : b
+        );
+        document.getElementById('best-throughput').textContent =
+            parseFloat(bestTp.throughput_median_task_per_s).toFixed(4);
+    }
+
+    // Strong scaling table
+    const tbody = document.getElementById('table-strong');
+    tbody.innerHTML = ss.map(r => `
+        <tr>
+            <td class="td-primary">${r.processes}</td>
+            <td>${parseFloat(r.pipeline_median_s).toFixed(3)}</td>
+            <td class="td-accent">${parseFloat(r.speedup).toFixed(2)}×</td>
+            <td>${parseFloat(r.efficiency_percent).toFixed(1)}%</td>
+        </tr>
+    `).join('') || '<tr><td colspan="4" class="text-muted">Data tidak tersedia</td></tr>';
+
+    // Throughput table
+    const tpBody = document.getElementById('table-throughput');
+    tpBody.innerHTML = tp.map(r => `
+        <tr>
+            <td class="td-primary">${r.processes}</td>
+            <td class="td-accent">${parseFloat(r.throughput_median_task_per_s).toFixed(4)}</td>
+            <td>${parseFloat(r.pipeline_median_s).toFixed(3)}</td>
+        </tr>
+    `).join('') || '<tr><td colspan="3" class="text-muted">Data tidak tersedia</td></tr>';
+
+    // Latency table
+    const tahapan = data.tahapan || [];
+    const latBody = document.getElementById('table-latency');
+    latBody.innerHTML = tahapan.map(r => {
+        const bcast = parseFloat(r.bcast_median_max_s);
+        const bcastColor = bcast > 0.2 ? 'color:#fbbf24; font-weight:700' : '';
+        return `
+            <tr>
+                <td class="td-primary">${r.n || r.processes || '—'}</td>
+                <td>${parseFloat(r.scatter_median_max_s).toFixed(3)}</td>
+                <td style="${bcastColor}">${bcast.toFixed(3)}</td>
+                <td>${parseFloat(r.compute_median_max_s).toFixed(3)}</td>
+                <td>${parseFloat(r.gather_median_max_s).toFixed(3)}</td>
+                <td class="td-accent">${parseFloat(r.pipeline_median_max_s).toFixed(3)}</td>
+            </tr>
+        `;
+    }).join('') || '<tr><td colspan="6" class="text-muted">Data tidak tersedia</td></tr>';
+}
+
+
+// ══════════════════════════════════════════════
+//  GRAPHS PAGE
+// ══════════════════════════════════════════════
+async function loadGraphs() {
+    try {
+        const res = await fetch('/api/graphs');
+        const graphs = await res.json();
+
+        const grid = document.getElementById('graph-grid');
+
+        if (graphs.length === 0) {
+            grid.innerHTML = `
+                <div class="graph-empty">
+                    <div style="font-size:48px; margin-bottom:16px;">📉</div>
+                    <div style="font-size:16px; color:#64748b;">Belum ada grafik tersedia.</div>
+                    <div style="font-size:13px; color:#475569; margin-top:8px;">Jalankan benchmark terlebih dahulu.</div>
+                </div>`;
+            return;
+        }
+
+        grid.innerHTML = graphs.map(g => `
+            <div class="graph-card">
+                <div class="graph-card-title">${g.name}</div>
+                <img src="/results/${g.filename}" alt="${g.name}"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='block'">
+                <div style="display:none; padding:20px; text-align:center; color:#64748b; font-size:13px;">
+                    Grafik tidak dapat dimuat
+                </div>
+            </div>
+        `).join('');
+    } catch (e) {
+        document.getElementById('graph-grid').innerHTML =
+            '<div class="graph-empty">Gagal load grafik</div>';
+    }
+}
+
+
+// ══════════════════════════════════════════════
+//  CHECKPOINT PAGE
+// ══════════════════════════════════════════════
+async function loadCheckpointPage() {
+    // Checkpoint di disk
+    try {
+        const res = await fetch('/api/checkpoint');
+        const data = await res.json();
+        const diskEl = document.getElementById('checkpoint-disk-content');
+
+        if (data.status === 'available' && data.folders.length > 0) {
+            diskEl.innerHTML = data.folders.map(f => `
+                <div style="margin-bottom:16px;">
+                    <div style="font-size:13px; color:#94a3b8; margin-bottom:8px;">
+                        🔑 ID: <code style="color:#06b6d4">${f.identity}</code>
+                    </div>
+                    <div style="font-size:13px; color:#64748b; margin-bottom:8px;">
+                        ${f.blocks} blok tersimpan
+                    </div>
+                    <div class="block-grid">
+                        ${f.files.map(fn => `<div class="block-item">${fn}</div>`).join('')}
+                    </div>
+                </div>
+            `).join('');
+        } else if (data.status === 'empty') {
+            diskEl.innerHTML = '<div class="text-muted">Folder kosong — belum ada checkpoint</div>';
+        } else {
+            diskEl.innerHTML = '<div class="text-muted">Tidak ada checkpoint ditemukan</div>';
+        }
+    } catch (e) {
+        document.getElementById('checkpoint-disk-content').innerHTML =
+            '<div class="text-muted">Gagal load data</div>';
+    }
+
+    // Checkpoint di localStorage
+    const localEl = document.getElementById('checkpoint-local-content');
+    const saved = loadFromLocalStorage();
+
+    if (saved) {
+        const dt = new Date(saved.saved_at).toLocaleString('id-ID');
+        localEl.innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:10px; font-size:14px; color:#94a3b8;">
+                <div>📅 Tersimpan: <strong style="color:#f1f5f9">${dt}</strong></div>
+                <div>⚙️ Proses: <strong style="color:#7c3aed">${saved.num_processes || '—'}</strong></div>
+                <div>📡 Status: <strong style="color:#fbbf24">${saved.status || '—'}</strong></div>
+                <div>📶 Progress: <strong style="color:#4ade80">${saved.progress || 0}%</strong></div>
+            </div>
+        `;
+    } else {
+        localEl.innerHTML = '<div class="text-muted">Tidak ada data tersimpan di browser</div>';
+    }
+}
+
+
+// ══════════════════════════════════════════════
+//  RANK MONITOR
+// ══════════════════════════════════════════════
+function renderRankMonitor() {
+    const nProc = parseInt(document.getElementById('rank-select-processes').value);
+    const N = 4096;
+    const rowsPerRank = Math.floor(N / nProc);
+
+    // ── Diagram ──────────────────────────────
+    const diagramEl = document.getElementById('rank-diagram');
+    let html = '<div class="rank-diagram-wrap">';
+
+    for (let rank = 0; rank < nProc; rank++) {
+        const isMaster = rank === 0;
+        const start = rank * rowsPerRank;
+        const end = start + rowsPerRank;
+
+        // Node
+        html += `<div class="rank-node">`;
+        html += `<div class="rank-box ${isMaster ? 'master' : 'worker'}">`;
+        html += `<div class="rank-label">${isMaster ? '👑 Master' : '⚙️ Worker'}</div>`;
+        html += `<div class="rank-number">Rank ${rank}</div>`;
+        html += `<div class="rank-role">${isMaster ? 'Bcast + Gather + Validasi' : 'Hitung + Checkpoint'}</div>`;
+        html += `<div class="rank-rows">baris ${start}–${end - 1}</div>`;
+        html += `</div>`;
+        html += `</div>`;
+
+        // Arrow antara node
+        if (rank < nProc - 1) {
+            html += `<div class="rank-arrow">
+                <div class="arrow-line"></div>
+                <div class="arrow-label">MPI<br>Scatter<br>Gather</div>
+                <div class="arrow-line"></div>
+            </div>`;
+        }
+    }
+
+    html += '</div>';
+    diagramEl.innerHTML = html;
+
+    // ── Tabel ────────────────────────────────
+    const tbody = document.getElementById('rank-table-body');
+    let rows = '';
+
+    for (let rank = 0; rank < nProc; rank++) {
+        const isMaster = rank === 0;
+        const start = rank * rowsPerRank;
+        const end = start + rowsPerRank;
+        const ckptFile = `blok_${String(start).padStart(6,'0')}_${String(end).padStart(6,'0')}.npz`;
+
+        const roleColor = isMaster ? 'color:#c4b5fd' : 'color:#7dd3fc';
+        const roleName  = isMaster ? '👑 Master' : '⚙️ Worker';
+
+        rows += `<tr>
+            <td class="td-primary">Rank ${rank}</td>
+            <td style="${roleColor}; font-weight:600;">${roleName}</td>
+            <td style="font-family:monospace; font-size:12px; color:#94a3b8;">${start} – ${end - 1}</td>
+            <td>${rowsPerRank} baris</td>
+            <td style="font-family:monospace; font-size:11px; color:#06b6d4;">${ckptFile}</td>
+            <td><span class="badge badge-idle" style="font-size:11px;">Idle</span></td>
+        </tr>`;
+    }
+
+    tbody.innerHTML = rows;
+
+    // ── Pipeline Steps ────────────────────────
+    const steps = [
+        {
+            title: 'Load & Validasi Input',
+            desc: `Rank 0 memuat matriks A dan B dari disk (matriks_A_4096.npy, matriks_B_4096.npy), memvalidasi shape (${N}×${N}) dan tipe data float64, lalu menghitung SHA-256 identity hash.`,
+            who: 'master'
+        },
+        {
+            title: 'Broadcast Identity',
+            desc: `Rank 0 mengirim identity hash ke semua ${nProc} rank via comm.bcast(). Semua rank sekarang tahu nama folder checkpoint yang sama.`,
+            who: 'both'
+        },
+        {
+            title: 'Cek Checkpoint Lokal',
+            desc: `Setiap rank mengecek apakah file checkpoint bloknya sudah ada di disk. Kalau ada, blok diload dan divalidasi (checksum SHA-256). Kalau tidak ada atau rusak, blok dihitung ulang.`,
+            who: 'both'
+        },
+        {
+            title: 'Komputasi Paralel',
+            desc: `Setiap rank menghitung bagian matriksnya sendiri: A[${rowsPerRank > 0 ? 'start:end' : '—'}] @ B. Total ${nProc} rank mengerjakan ${nProc} blok secara paralel dan independen.`,
+            who: 'worker'
+        },
+        {
+            title: 'Simpan Checkpoint',
+            desc: `Setelah blok selesai dihitung, setiap rank langsung menyimpan hasilnya ke file .npz dengan atomic write (tulis ke temp file dulu, lalu rename). Ini memastikan tidak ada file korup.`,
+            who: 'both'
+        },
+        {
+            title: 'Gather Hasil',
+            desc: `Rank 0 mengumpulkan semua blok dari semua rank via comm.Gather(). Hasilnya digabung menjadi matriks C penuh (${N}×${N}).`,
+            who: 'master'
+        },
+        {
+            title: 'Validasi & Simpan Output',
+            desc: `Rank 0 membandingkan matriks C dengan referensi sekuensial (toleransi 1e-6). Kalau valid, disimpan ke shared_storage/results/C_parallel_checkpoint_4096_final.npy.`,
+            who: 'master'
+        }
+    ];
+
+    const stepsEl = document.getElementById('pipeline-steps');
+    stepsEl.innerHTML = steps.map((s, i) => `
+        <div class="pipeline-step">
+            <div class="step-num">${i + 1}</div>
+            <div class="step-content">
+                <div class="step-title">${s.title}</div>
+                <div class="step-desc">${s.desc}</div>
+                <span class="step-who ${s.who === 'master' ? 'who-master' : s.who === 'worker' ? 'who-worker' : 'who-both'}">
+                    ${s.who === 'master' ? '👑 Rank 0 (Master)' : s.who === 'worker' ? '⚙️ Rank 1+ (Worker)' : '🔗 Semua Rank'}
+                </span>
+            </div>
+        </div>
+    `).join('');
+}
+
+
+// ══════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+    checkRestoreBanner();
+    refreshStatus();
+    // Auto-refresh status tiap 5 detik
+    setInterval(refreshStatus, 5000);
+});
+</script>
 </body>
 </html>

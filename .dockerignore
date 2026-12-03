@@ -1,12 +1,13 @@
-# Dockerignore - file yang tidak perlu di-copy ke Docker image
-
-# Virtual environment
+# Virtual environment — JANGAN di-copy ke image
 .venv/
 venv/
 __pycache__/
 *.pyc
 *.pyo
-*.pyd
+
+# Data besar — pakai volume saat runtime
+data/*.npy
+shared_storage/
 
 # Git
 .git/
@@ -16,25 +17,16 @@ __pycache__/
 .vscode/
 .idea/
 *.swp
-*.swo
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Data besar (tidak perlu di image, pakai volume saja)
-data/foto*.JPG
-data/foto*.jpg
-data/foto*.png
-
-# Checkpoint lama (tidak perlu)
+# Checkpoint lama
 checkpoints/
 checkpoints_*/
 
-# Logs
+# Logs & temp
 *.log
-
-# Temporary
 *.tmp
-*.temp
 .pytest_cache/

@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # Dashboard monitoring web
+  dashboard:
+    build: .
+    container_name: mpi-matrix-dashboard
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./results:/app/results:ro
+      - ./shared_storage:/app/shared_storage:ro
+    environment:
+      - FLASK_ENV=development
+    networks:
+      - mpi-network
+    command: python3 dashboard.py
+
+  # MPI Worker (untuk menjalankan program MPI)
+  # Uncomment untuk menjalankan MPI program di container
+  # mpi-worker:
+  #   build: .
+  #   container_name: mpi-matrix-worker
+  #   volumes:
+  #     - ./data:/app/data
+  #     - ./results:/app/results
+  #     - ./shared_storage:/app/shared_storage
+  #   networks:
+  #     - mpi-network
+  #   command: mpiexec --allow-run-as-root -n 2 python3 -u parallel_checkpoint_4096_final.py
+
+networks:
+  mpi-network:
+    driver: bridge
+
+# Cara menggunakan:
+#
+# 1. Build image:
+#    docker-compose build
+#
+# 2. Jalankan dashboard saja:
+#    docker-compose up dashboard
+#    Akses di http://localhost:5000
+#
+# 3. Jalankan MPI program (uncomment mpi-worker dulu):
+#    docker-compose up mpi-worker
+#
+# 4. Jalankan keduanya:
+#    docker-compose up
+#
+# 5. Stop semua:
+#    docker-compose down

@@ -8,13 +8,13 @@ Pemulihan dalam proyek ini adalah checkpoint–restart manual, bukan pemulihan o
 
 ## Daftar Isi
 
-1. [Fungsi Utama](#1-fungsi-utama)
-2. [Topologi dan Arsitektur](#2-topologi-dan-arsitektur)
-3. [Lingkungan Pengujian](#3-lingkungan-pengujian)
-4. [Dependensi dan Instalasi](#4-dependensi-dan-instalasi)
-5. [Struktur Berkas](#5-struktur-berkas)
-6. [Input dan Referensi](#6-input-dan-referensi)
-7. [Menjalankan Program](#7-menjalankan-program)
+1. [Cara Run](#1-cara-run)
+2. [Dependensi](#2-dependensi)
+3. [Topologi](#3-topologi)
+4. [Fungsi Utama](#4-fungsi-utama)
+5. [Lingkungan Pengujian](#5-lingkungan-pengujian)
+6. [Struktur Berkas](#6-struktur-berkas)
+7. [Input dan Referensi](#7-input-dan-referensi)
 8. [Dashboard Web](#8-dashboard-web)
 9. [Lokasi Hasil](#9-lokasi-hasil)
 10. [Restart Manual](#10-restart-manual)
@@ -28,7 +28,212 @@ Pemulihan dalam proyek ini adalah checkpoint–restart manual, bukan pemulihan o
 
 ---
 
-## 1. Fungsi Utama
+## 1. Cara Run
+
+### Langkah 1 — Siapkan Data (sekali saja)
+
+```bash
+# Generate matriks random 4096×4096
+python3 preprocess_4096.py
+
+# Hitung referensi sekuensial (~90 detik)
+python3 sequential_4096.py
+```
+
+### Langkah 2 — Jalankan Program Paralel
+
+```bash
+# 1 proses (sekuensial, baseline)
+mpirun -n 1 python3 parallel_checkpoint_4096_final.py
+
+# 2 proses
+mpirun -n 2 python3 parallel_checkpoint_4096_final.py
+
+# 4 proses (optimal untuk 4 core)
+mpirun -n 4 python3 parallel_checkpoint_4096_final.py
+
+# 8 proses
+mpirun -n 8 python3 parallel_checkpoint_4096_final.py
+```
+
+### Langkah 3 — Jalankan Dashboard Web
+
+```bash
+python3 dashboard.py
+# Buka browser → http://localhost:5001
+```
+
+### Langkah 4 — Jalankan Benchmark (opsional)
+
+```bash
+mpirun -n 1 python3 benchmark_mpi_4096.py
+mpirun -n 2 python3 benchmark_mpi_4096.py
+mpirun -n 4 python3 benchmark_mpi_4096.py
+mpirun -n 8 python3 benchmark_mpi_4096.py
+
+python3 analisis_benchmark.py
+python3 analisis_throughput.py
+python3 analisis_tahapan.py
+python3 analisis_weak_scaling.py
+```
+
+---
+
+## 2. Dependensi
+
+### Software Sistem
+
+```bash
+sudo apt install python3 python3-pip openmpi-bin libopenmpi-dev
+```
+
+### Package Python
+
+```
+matplotlib>=3.7     ← buat grafik benchmark
+mpi4py>=3.1         ← binding Python untuk MPI
+numpy>=1.24         ← operasi matriks
+pandas>=2.0         ← analisis data CSV
+psutil>=5.9         ← monitoring CPU/RAM
+threadpoolctl>=3.1  ← batasi BLAS 1 thread per proses
+flask>=3.0          ← dashboard web
+```
+
+Install semua sekaligus:
+
+```bash
+# Buat virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Install
+pip install -r requirements.txt
+```
+
+---
+
+## 3. Topologi
+
+### Arsitektur Master-Worker
+
+```
+┌─────────────────────────────────────────────────────┐
+│                    COMM_WORLD                       │
+│                                                     │
+│  ┌──────────────┐  MPI   ┌──────────────┐           │
+│  │   RANK 0     │◄──────►│   RANK 1     │           │
+│  │  (MASTER)    │        │  (WORKER)    │           │
+│  │              │        │              │           │
+│  │ • Load A, B  │        │ • Hitung     │           │
+│  │ • Hash ID    │        │   baris      │           │
+│  │ • Bcast ID   │        │   1024–2047  │           │
+│  │ • Gather C   │        │ • Simpan     │           │
+│  │ • Validasi   │        │   checkpoint │           │
+│  └──────────────┘        └──────────────┘           │
+│         ▲                       ▲                   │
+│         │         MPI           │                   │
+│  ┌──────┴───────┐        ┌──────┴───────┐           │
+│  │   RANK 2     │◄──────►│   RANK 3     │           │
+│  │  (WORKER)    │        │  (WORKER)    │           │
+│  │              │        │              │           │
+│  │ • Hitung     │        │ • Hitung     │           │
+│  │   baris      │        │   baris      │           │
+│  │   2048–3071  │        │   3072–4095  │           │
+│  │ • Simpan     │        │ • Simpan     │           │
+│  │   checkpoint │        │   checkpoint │           │
+│  └──────────────┘        └──────────────┘           │
+└─────────────────────────────────────────────────────┘
+```
+
+### Pembagian Baris Matriks (4 proses)
+
+```
+Matriks A (4096×4096)
+┌────────────────────┐
+│ baris    0 – 1023  │ → Rank 0 (Master)
+├────────────────────┤
+│ baris 1024 – 2047  │ → Rank 1 (Worker)
+├────────────────────┤
+│ baris 2048 – 3071  │ → Rank 2 (Worker)
+├────────────────────┤
+│ baris 3072 – 4095  │ → Rank 3 (Worker)
+└────────────────────┘
+         ×
+Matriks B (4096×4096) ← di-broadcast ke semua rank
+         =
+Matriks C (4096×4096) ← dikumpulkan di Rank 0
+```
+
+### Alur Komunikasi MPI
+
+```
+Rank 0                         Rank 1, 2, 3
+  │                                │
+  │── comm.bcast(identity) ───────►│  broadcast identity hash
+  │                                │
+  │   [cek checkpoint lokal]       │  [cek checkpoint lokal]
+  │   [hitung blok sendiri]        │  [hitung blok sendiri]
+  │   [simpan checkpoint]          │  [simpan checkpoint]
+  │                                │
+  │◄────── comm.Gather(blok) ──────│  kumpulkan hasil
+  │                                │
+  │   [validasi vs referensi]      │
+  │                                │
+  │── comm.bcast(valid) ──────────►│  broadcast hasil validasi
+```
+
+### Alur Checkpoint Recovery
+
+```
+Program dijalankan ulang
+         │
+         ▼
+Rank 0 hitung identity hash
+(SHA-256 dari isi A + B + config)
+         │
+         ▼
+Broadcast identity ke semua rank
+         │
+    ┌────┴────┐
+    ▼         ▼
+ .npz ada?  .npz ada?
+    │           │
+  YA ✅      TIDAK ❌
+    │           │
+ Load dari   Hitung
+ disk        ulang
+    │           │
+    └─────┬─────┘
+          ▼
+     Gather hasil
+          ▼
+       Validasi
+```
+
+### Topologi Hardware
+
+```
+┌─────────────────────────────┐
+│      1 Komputer Fisik       │
+│                             │
+│  CPU: Intel Pentium N3540   │
+│  Core: 4 fisik              │
+│                             │
+│  ┌────┐ ┌────┐ ┌────┐ ┌────┐│
+│  │ C0 │ │ C1 │ │ C2 │ │ C3 ││  ← 4 core CPU
+│  └────┘ └────┘ └────┘ └────┘│
+│    R0     R1     R2     R3  │  ← 4 MPI rank
+│                             │
+│  Komunikasi: shared memory  │  ← bukan TCP/IP
+│  Storage: folder lokal      │  ← bukan NFS/HDFS
+└─────────────────────────────┘
+```
+
+> Karena semua rank berjalan di 1 komputer, MPI otomatis pakai **shared memory** — tidak butuh konfigurasi network apapun.
+
+---
+
+## 4. Fungsi Utama
 
 - Menghitung perkalian matriks A × B berukuran 4096×4096 secara paralel.
 - Membagi baris matriks A secara merata ke setiap proses MPI.
@@ -42,36 +247,7 @@ Pemulihan dalam proyek ini adalah checkpoint–restart manual, bukan pemulihan o
 
 ---
 
-## 2. Topologi dan Arsitektur
-
-| Komponen | Implementasi |
-|---|---|
-| Master | Rank 0 — load input, hitung identity hash, broadcast, gather hasil, validasi |
-| Worker | Rank 1+ — terima baris, cek checkpoint, hitung blok, simpan checkpoint |
-| Komunikasi | MPI via mpi4py (OpenMPI) — Bcast, Scatter, Gather |
-| Shared Storage | Folder `shared_storage/` untuk checkpoint dan hasil gabungan |
-| Monitoring | `monitoring.py` — status checkpoint, CPU, RAM, waktu per rank |
-
-Seluruh proses berjalan pada satu komputer. Shared storage berupa folder lokal, bukan NFS atau HDFS.
-
-Alur kerja pada 4 proses:
-
-```
-Rank 0: baris [0:1024]      ─┐
-Rank 1: baris [1024:2048]   ─┤─→ Gather di Rank 0 → Validasi → Hasil
-Rank 2: baris [2048:3072]   ─┤
-Rank 3: baris [3072:4096]   ─┘
-   │
-   └─→ shared_storage/checkpoints_4096_final/<identity>/
-           blok_000000_001024.npz
-           blok_001024_002048.npz
-           blok_002048_003072.npz
-           blok_003072_004096.npz
-```
-
----
-
-## 3. Lingkungan Pengujian
+## 5. Lingkungan Pengujian
 
 | Komponen | Spesifikasi |
 |---|---|
@@ -88,34 +264,7 @@ Program membatasi penggunaan BLAS menjadi 1 thread per proses MPI via `threadpoo
 
 ---
 
-## 4. Dependensi dan Instalasi
-
-```bash
-# Install OpenMPI (Linux)
-sudo apt install openmpi-bin libopenmpi-dev
-
-# Buat virtual environment
-python3 -m venv .venv
-source .venv/bin/activate
-
-# Install Python packages
-pip install -r requirements.txt
-```
-
-**requirements.txt:**
-```
-matplotlib>=3.7
-mpi4py>=3.1
-numpy>=1.24
-pandas>=2.0
-psutil>=5.9
-threadpoolctl>=3.1
-flask>=3.0
-```
-
----
-
-## 5. Struktur Berkas
+## 6. Struktur Berkas
 
 ```
 matriks-mpi-checkpoint/
@@ -126,62 +275,37 @@ matriks-mpi-checkpoint/
 │   ├── matriks_A_512.npy              ← Matriks A 512×512 float64
 │   └── matriks_B_512.npy              ← Matriks B 512×512 float64
 │
-├── results/                           ← Output benchmark, grafik, hasil komputasi
-│   ├── C_sequential_4096.npy          ← Referensi hasil sekuensial
+├── results/                           ← Output benchmark, grafik, hasil
+│   ├── C_sequential_4096.npy
 │   ├── C_parallel_checkpoint_4096_final.npy
-│   ├── ringkasan_strong_scaling_awal.csv
-│   ├── ringkasan_throughput.csv
-│   ├── ringkasan_tahapan_awal.csv
-│   ├── ringkasan_weak_scaling_awal.csv
-│   ├── ringkasan_monitoring_sistem.csv
+│   ├── ringkasan_*.csv
 │   └── grafik_*.png
 │
 ├── shared_storage/                    ← Checkpoint & hasil paralel
 │   ├── checkpoints_4096_final/<id>/
-│   │   ├── blok_000000_001024.npz
-│   │   ├── blok_001024_002048.npz
-│   │   ├── blok_002048_003072.npz
-│   │   └── blok_003072_004096.npz
-│   └── results/C_parallel_checkpoint_4096_final.npy
+│   │   └── blok_*.npz
+│   └── results/
 │
-├── templates/
-│   └── index.html                     ← Dashboard web UI
-│
+├── templates/index.html               ← Dashboard web UI
 ├── parallel_checkpoint_4096_final.py  ← Program paralel MPI (UTAMA)
-├── sequential_4096.py                 ← Referensi sekuensial 4096×4096
-├── sequential.py                      ← Referensi sekuensial 512×512
-├── parallel.py                        ← Versi paralel 512×512
-├── parallel_checkpoint.py             ← Versi paralel + checkpoint 512×512
-├── preprocess_4096.py                 ← Generate matriks random 4096×4096
-├── siapkan_matriks.py                 ← Generate matriks random 512×512
-├── benchmark_mpi_4096.py              ← Strong scaling benchmark
-├── benchmark_tahapan.py               ← Benchmark per tahapan MPI
-├── weak_scaling.py                    ← Weak scaling + monitoring
-├── analisis_benchmark.py              ← Analisis strong scaling → CSV + grafik
-├── analisis_tahapan.py                ← Analisis tahapan → CSV + grafik
-├── analisis_throughput.py             ← Analisis throughput → CSV + grafik
-├── analisis_weak_scaling.py           ← Analisis weak scaling → CSV + grafik
-├── buat_grafik_monitoring.py          ← Grafik monitoring CPU/RAM
-├── buat_ringkasan_monitoring.py       ← Ringkasan monitoring → CSV
-├── uji_restart_4096.py                ← Uji restart terkontrol
-├── uji_checkpoint_rusak_final.py      ← Uji checkpoint rusak
-├── siapkan_uji_checkpoint_rusak.py    ← Persiapan skenario checkpoint rusak
-├── checkpoint.py                      ← Modul simpan/muat checkpoint
-├── shared_storage.py                  ← Pengelolaan direktori shared storage
-├── monitoring.py                      ← Modul monitoring CPU/RAM per rank
-├── cek_perangkat.py                   ← Cek spesifikasi hardware
-├── rekam_lingkungan.py                ← Catat lingkungan pengujian
+├── sequential_4096.py                 ← Referensi sekuensial
+├── preprocess_4096.py                 ← Generate matriks input
 ├── dashboard.py                       ← Dashboard web Flask
+├── benchmark_mpi_4096.py              ← Strong scaling benchmark
+├── benchmark_tahapan.py               ← Benchmark tahapan MPI
+├── weak_scaling.py                    ← Weak scaling + monitoring
+├── analisis_*.py                      ← Analisis → CSV + grafik
+├── checkpoint.py                      ← Modul checkpoint
+├── shared_storage.py                  ← Modul shared storage
+├── monitoring.py                      ← Modul monitoring
 ├── Dockerfile                         ← Docker image
 ├── docker-compose.yml                 ← Docker Compose
-└── requirements.txt                   ← Daftar dependensi Python
+└── requirements.txt                   ← Dependensi Python
 ```
 
 ---
 
-## 6. Input dan Referensi
-
-Program utama memerlukan tiga berkas:
+## 7. Input dan Referensi
 
 ```
 data/matriks_A_4096.npy        ← Matriks A (random float64, seed=42)
@@ -192,78 +316,28 @@ results/C_sequential_4096.npy  ← Referensi hasil sekuensial
 Generate input (jika belum ada):
 
 ```bash
-python3 preprocess_4096.py      # buat matriks_A dan matriks_B
-python3 sequential_4096.py      # buat referensi C_sequential_4096
-```
-
-Semua array harus berukuran 4096×4096, tipe float64.
-
----
-
-## 7. Menjalankan Program
-
-**Jalankan program paralel utama (4 proses):**
-
-```bash
-mpirun -n 4 python3 parallel_checkpoint_4096_final.py
-```
-
-Output saat checkpoint belum ada:
-```
-Rank 0, baris [0:1024):    DIHITUNG DAN DISIMPAN KE SHARED STORAGE (komputasi X.XXX s)
-Rank 1, baris [1024:2048): DIHITUNG DAN DISIMPAN KE SHARED STORAGE (komputasi X.XXX s)
-Rank 2, baris [2048:3072): DIHITUNG DAN DISIMPAN KE SHARED STORAGE (komputasi X.XXX s)
-Rank 3, baris [3072:4096): DIHITUNG DAN DISIMPAN KE SHARED STORAGE (komputasi X.XXX s)
-Selisih absolut maksimum: 0.000000000000000e+00
-Sesuai referensi: True
-```
-
-Output saat checkpoint sudah ada:
-```
-Rank 0, baris [0:1024):    DIMUAT DARI SHARED STORAGE CHECKPOINT
-Rank 1, baris [1024:2048): DIMUAT DARI SHARED STORAGE CHECKPOINT
-...
+python3 preprocess_4096.py
+python3 sequential_4096.py
 ```
 
 ---
 
 ## 8. Dashboard Web
 
-**Jalankan dashboard:**
-
 ```bash
 python3 dashboard.py
+# Buka browser → http://localhost:5001
 ```
-
-Buka browser → `http://localhost:5001`
-
-**Halaman dashboard:**
 
 | Menu | Fungsi |
 |---|---|
-| ▶ Jalankan Job | Mulai atau lanjutkan komputasi MPI, lihat progress bar dan log real-time |
-| 🖥️ Rank Monitor | Visualisasi pembagian kerja Master (Rank 0) dan Worker (Rank 1+) |
-| 💾 Checkpoint | Status checkpoint di disk dan localStorage browser |
+| ▶ Jalankan Job | Mulai atau lanjutkan komputasi, progress bar + log real-time |
+| 🖥️ Rank Monitor | Visualisasi Master-Worker per konfigurasi proses |
+| 💾 Checkpoint | Status checkpoint disk + localStorage browser |
 | 📊 Benchmark | Tabel speedup, efisiensi, throughput, latency |
 | 📈 Grafik | Semua grafik hasil benchmark |
 
-**API endpoints:**
-
-| Endpoint | Method | Fungsi |
-|---|---|---|
-| `/api/benchmark` | GET | Data benchmark (JSON) |
-| `/api/checkpoint` | GET | Status checkpoint (JSON) |
-| `/api/graphs` | GET | List grafik tersedia (JSON) |
-| `/api/job/start` | POST | Mulai job MPI baru |
-| `/api/job/resume` | POST | Lanjutkan dari checkpoint |
-| `/api/job/stop` | POST | Hentikan job yang berjalan |
-| `/api/job/status` | GET | Status job saat ini |
-| `/api/job/logs` | GET | Log output job |
-| `/results/<file>` | GET | Serve file grafik PNG |
-
-**Fitur localStorage (checkpoint recovery via browser):**
-- Saat job berjalan, state disimpan otomatis ke `localStorage` browser.
-- Kalau laptop mati atau browser ditutup, saat buka kembali dashboard akan mendeteksi sesi yang belum selesai dan menampilkan banner **"Lanjutkan Sekarang"**.
+**localStorage recovery** — saat laptop mati dan dibuka lagi, dashboard otomatis deteksi sesi belum selesai dan tampilkan banner "Lanjutkan Sekarang".
 
 ---
 
@@ -272,7 +346,7 @@ Buka browser → `http://localhost:5001`
 | Lokasi | Isi |
 |---|---|
 | `shared_storage/checkpoints_4096_final/<id>/blok_*.npz` | Checkpoint per rank |
-| `shared_storage/results/C_parallel_checkpoint_4096_final.npy` | Hasil matriks C gabungan |
+| `shared_storage/results/C_parallel_checkpoint_4096_final.npy` | Hasil matriks C |
 | `results/ringkasan_*.csv` | Data benchmark |
 | `results/grafik_*.png` | Grafik performa |
 
@@ -280,37 +354,29 @@ Buka browser → `http://localhost:5001`
 
 ## 10. Restart Manual
 
-Setelah eksekusi berhenti di tengah jalan:
-
 1. Pastikan job MPI sebelumnya sudah berhenti.
 2. Jangan ubah input atau hapus checkpoint.
-3. Jalankan ulang perintah yang sama.
-4. Rank yang checkpointnya valid akan memuat dari disk — tidak hitung ulang.
-
-> Gunakan jumlah proses yang sama agar pembagian blok cocok dengan checkpoint yang ada.
+3. Jalankan ulang perintah yang sama dengan jumlah proses yang sama.
+4. Rank yang checkpointnya valid langsung load dari disk — tidak hitung ulang.
 
 ---
 
 ## 11. Pengamanan Checkpoint
 
-Program memverifikasi setiap checkpoint sebelum dipakai:
-
 | Pemeriksaan | Detail |
 |---|---|
-| Versi skema | Harus cocok dengan `SCHEMA = 1` |
-| Identity hash | SHA-256 dari isi A, B, konfigurasi (N, dtype, schema) |
-| Rentang baris | `row_start` dan `row_end` harus sesuai rank |
+| Versi skema | Harus cocok `SCHEMA = 1` |
+| Identity hash | SHA-256 dari isi A, B, konfigurasi |
+| Rentang baris | `row_start` dan `row_end` sesuai rank |
 | Shape & dtype | (rows, 4096), float64 |
-| Nilai finite | Tidak boleh ada NaN atau infinity |
+| Nilai finite | Tidak ada NaN atau infinity |
 | Checksum blok | SHA-256 dari isi blok C |
 
-Checkpoint ditulis secara atomic (write ke temp file → rename) untuk mencegah file korup akibat gangguan saat penulisan.
+Ditulis secara atomic (temp file → rename) untuk mencegah korupsi.
 
 ---
 
 ## 12. Validasi Hasil
-
-Program membandingkan hasil paralel dengan referensi sekuensial.
 
 **Kriteria lulus:** `selisih absolut maksimum < 1e-6`
 
@@ -324,8 +390,6 @@ Sesuai referensi: True
 
 ## 13. Monitoring
 
-Setiap rank mencetak ringkasan saat selesai:
-
 ```
 [MONITORING] rank=0 proses=4
 [MONITORING] status_checkpoint=CHECKPOINT_VALID
@@ -334,22 +398,20 @@ Setiap rank mencetak ringkasan saat selesai:
 [MONITORING] waktu_berjalan=12.345 detik
 ```
 
-Ringkasan sistem tersimpan di `results/ringkasan_monitoring_sistem.csv`.
+Data tersimpan di `results/ringkasan_monitoring_sistem.csv`.
 
 ---
 
 ## 14. Hasil Benchmark
 
-### Strong Scaling (matriks 4096×4096, 3 ulangan)
+### Strong Scaling (4096×4096, 3 ulangan)
 
 | Proses | Waktu Median (s) | Speedup | Efisiensi |
 |---|---|---|---|
 | 1 | 5.468 | 1.00× | 100.0% |
 | 2 | 3.208 | 1.70× | 85.2% |
-| 4 | 2.194 | **2.49×** | **62.3%** |
+| 4 | **2.194** | **2.49×** | **62.3%** |
 | 8 | 2.487 | 2.20× | 27.5% |
-
-> 4 proses memberikan waktu terbaik (2.194 s) dan speedup tertinggi (2.49×). Performa turun di 8 proses karena overhead Bcast B yang tinggi (0.302 s) melebihi gain komputasi.
 
 ### Throughput
 
@@ -360,9 +422,7 @@ Ringkasan sistem tersimpan di `results/ringkasan_monitoring_sistem.csv`.
 | 4 | **0.4557** | **2.194** |
 | 8 | 0.4020 | 2.487 |
 
-> Throughput tertinggi pada 4 proses: **0.4557 task/s** (+149% dari 1 proses).
-
-### Latency Komunikasi MPI (tahapan)
+### Latency Komunikasi MPI
 
 | Proses | Scatter (s) | Bcast (s) | Compute (s) | Gather (s) | Pipeline (s) |
 |---|---|---|---|---|---|
@@ -371,11 +431,11 @@ Ringkasan sistem tersimpan di `results/ringkasan_monitoring_sistem.csv`.
 | 4 | 0.044 | 0.082 | 2.195 | 0.120 | 2.334 |
 | 8 | 0.071 | **0.302** | 2.162 | 0.222 | 2.512 |
 
-> Bcast B pada 8 proses mencapai **0.302 s** — bottleneck utama yang menyebabkan pipeline 8 proses lebih lambat dari 4 proses.
+> Bcast B pada 8 proses mencapai **0.302 s** — bottleneck yang menyebabkan pipeline 8 proses lebih lambat dari 4 proses.
 
-### Monitoring Sistem (Weak Scaling)
+### Monitoring Sistem
 
-| Proses | RAM Rata-rata | RAM Maksimum | CPU Rata-rata | CPU Maksimum |
+| Proses | RAM Rata-rata | RAM Maks | CPU Rata-rata | CPU Maks |
 |---|---|---|---|---|
 | 1 | 79.2% | 85.2% | 31.6% | 63.0% |
 | 2 | 86.3% | 89.6% | 26.4% | 41.8% |
@@ -386,25 +446,12 @@ Ringkasan sistem tersimpan di `results/ringkasan_monitoring_sistem.csv`.
 
 ## 15. Weak Scaling
 
-Setiap proses mengerjakan 512 baris × 2048 kolom. Ukuran A bertambah seiring jumlah proses.
-
-```bash
-mpirun -n 1 python3 weak_scaling.py
-mpirun -n 2 python3 weak_scaling.py
-mpirun -n 4 python3 weak_scaling.py
-mpirun -n 8 python3 weak_scaling.py
-python3 buat_ringkasan_monitoring.py
-python3 buat_grafik_monitoring.py
-```
-
-| Proses | Ukuran A | Waktu Pipeline (s) | Efisiensi Weak |
+| Proses | Ukuran A | Waktu Pipeline (s) | Efisiensi |
 |---|---|---|---|
 | 1 | 512×2048 | 0.154 | 100.0% |
 | 2 | 1024×2048 | 0.204 | 75.6% |
 | 4 | 2048×2048 | 0.313 | 49.3% |
 | 8 | 4096×2048 | 0.647 | 23.9% |
-
-> Efisiensi weak scaling menurun seiring bertambahnya proses, disebabkan oleh overhead komunikasi MPI dan persaingan sumber daya (RAM 86–92%, CPU mencapai 100% pada 4 dan 8 proses).
 
 ---
 

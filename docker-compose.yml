@@ -5,6 +5,7 @@ services:
   # ── Dashboard Monitoring Web ─────────────────────────────
   dashboard:
     build: .
+    image: mpi-matrix:latest
     container_name: mpi-matrix-dashboard
     ports:
       - "5001:5001"
@@ -14,23 +15,32 @@ services:
       - ./shared_storage:/app/shared_storage
     environment:
       - FLASK_ENV=development
+      - OMPI_ALLOW_RUN_AS_ROOT=1
+      - OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
     networks:
       - mpi-network
     restart: unless-stopped
     command: python3 dashboard.py
 
   # ── MPI Worker (komputasi paralel) ───────────────────────
-  # Uncomment untuk jalankan MPI program di container
-  # mpi-worker:
-  #   build: .
-  #   container_name: mpi-matrix-worker
-  #   volumes:
-  #     - ./data:/app/data
-  #     - ./results:/app/results
-  #     - ./shared_storage:/app/shared_storage
-  #   networks:
-  #     - mpi-network
-  #   command: mpirun --allow-run-as-root -n 4 python3 parallel_checkpoint_4096_final.py
+  mpi-worker:
+    build: .
+    image: mpi-matrix:latest
+    container_name: mpi-matrix-worker
+    volumes:
+      - ./data:/app/data
+      - ./results:/app/results
+      - ./shared_storage:/app/shared_storage
+    environment:
+      - OMPI_ALLOW_RUN_AS_ROOT=1
+      - OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+    networks:
+      - mpi-network
+    profiles:
+      - worker
+    command: >
+      mpirun --allow-run-as-root -n 4
+      python3 parallel_checkpoint_4096_final.py
 
 networks:
   mpi-network:

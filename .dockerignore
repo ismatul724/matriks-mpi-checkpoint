@@ -1,13 +1,10 @@
-# Virtual environment — JANGAN di-copy ke image
+# Virtual environment
 .venv/
 venv/
 __pycache__/
 *.pyc
 *.pyo
-
-# Data besar — pakai volume saat runtime
-data/*.npy
-shared_storage/
+*.pyd
 
 # Git
 .git/
@@ -22,11 +19,17 @@ shared_storage/
 .DS_Store
 Thumbs.db
 
-# Checkpoint lama
+# Data matriks besar — di-mount via volume saat runtime
+data/*.npy
+
+# Shared storage — di-mount via volume saat runtime
+shared_storage/
+
+# Checkpoint folder lama
 checkpoints/
 checkpoints_*/
 
-# Logs & temp
+# Temp & logs
 *.log
 *.tmp
 .pytest_cache/

@@ -8,8 +8,10 @@
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV OMPI_ALLOW_RUN_AS_ROOT=1
+ENV OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
 
-# Install Python, OpenMPI, dan tools
+# Install Python, OpenMPI, tools
 RUN apt-get update && apt-get install -y \
     python3 \
     python3-pip \
